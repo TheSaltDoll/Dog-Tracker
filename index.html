@@ -96,15 +96,6 @@
     margin-bottom: 12px;
   }
   .round-row { display: flex; align-items: center; justify-content: center; gap: 22px; margin-bottom: 12px; }
-  .round-adj {
-    width: 38px; height: 38px; border-radius: 50%;
-    border: 1px solid var(--border);
-    background: var(--surface2);
-    color: var(--text-dim);
-    font-size: 20px; line-height: 1;
-  }
-  .round-adj:active { transform: scale(0.92); }
-  .round-adj:disabled { opacity: 0.3; }
   .round-display { text-align: center; min-width: 80px; }
   .round-label { font-family: 'Oswald', sans-serif; font-size: 10px; letter-spacing: 3px; text-transform: uppercase; color: var(--text-dim); }
   .round-num { font-family: 'Oswald', sans-serif; font-size: 36px; font-weight: 700; color: var(--accent); line-height: 1.05; }
@@ -633,13 +624,6 @@ function toggleBurn(loc) {
   render();
 }
 
-function adjustRound(delta) {
-  const next = game.round + delta;
-  if (next < 1) return;
-  commit(`Round ${game.round} → ${next}`, 'act', () => { game.round = next; });
-  render();
-}
-
 function resetGame() {
   commit('Reset game', 'act', () => { game = newGame(); });
   ui.editMode = false;
@@ -682,12 +666,10 @@ function render() {
   let html = `
     <section class="round-card">
       <div class="round-row">
-        <button class="round-adj" data-act="round-dec" aria-label="Previous round" ${game.round <= 1 ? 'disabled' : ''}>−</button>
         <div class="round-display">
           <div class="round-label">Round</div>
           <div class="round-num">${game.round}</div>
         </div>
-        <button class="round-adj" data-act="round-inc" aria-label="Next round">+</button>
       </div>
       <div class="status-bar">
         <span class="status-pill pill-free">Free: ${f}</span>
@@ -924,8 +906,6 @@ document.addEventListener('click', e => {
     case 'burn': toggleBurn(loc); break;
     case 'undo': requestUndo(); break;
     case 'undo-confirm': closeOverlay(); doUndo(); break;
-    case 'round-dec': adjustRound(-1); break;
-    case 'round-inc': adjustRound(1); break;
     case 'reset': openOverlay({ type: 'reset' }); break;
     case 'reset-confirm': closeOverlay(); resetGame(); break;
     case 'hist-toggle': ui.showAllHistory = !ui.showAllHistory; render(); break;
