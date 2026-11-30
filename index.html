@@ -417,15 +417,21 @@ const BURN_SFX = {
 /* ============================================================
    Game state (saved on the device after every change)
    ============================================================ */
+// Setup step 5: shuffle the Location Cards (Kennel set aside), turn over the top one for the Leader Token
+function startingLeader() {
+  return LOCATIONS[Math.floor(Math.random() * LOCATIONS.length)];
+}
+
 function newGame() {
+  const leader = startingLeader();
   return {
     round: 1,
     // status: 'free' | 'kenneled' | 'assimilated'; location: a Location name, 'Kennel', or null (off the board)
     dogs: Array.from({ length: TOTAL_DOGS }, (_, i) => ({ id: i + 1, status: 'free', location: null })),
-    leader: null,
+    leader,
     burned: [],
     lastDraw: null,   // { round, released, unplaced, leaderMissing }
-    history: []       // { r, k: 'draw'|'ev'|'undo', ... }
+    history: [{ r: 1, k: 'ev', t: `👑 Leader Token starts in ${leader}` }]   // { r, k: 'draw'|'ev'|'undo', ... }
   };
 }
 
@@ -454,6 +460,12 @@ function load() {
     if (data && data.v === 2 && isValidGame(data.game)) {
       game = data.game;
       undoStack = Array.isArray(data.undo) ? data.undo.filter(u => u && typeof u.snap === 'string') : [];
+      if (game.round === 1 && !game.leader && !game.history.length && game.dogs.every(d => !d.location)) {
+        const fresh = newGame();
+        game.leader = fresh.leader;
+        game.history = fresh.history;
+        save();
+      }
     }
   } catch (e) { /* corrupt save: start fresh */ }
 }
@@ -695,7 +707,7 @@ function render() {
   // Notes about the current placement
   const ld = game.lastDraw && game.lastDraw.round === game.round ? game.lastDraw : null;
   const offBoard = freeDogs().filter(d => !d.location).length;
-  const boardEmpty = !game.leader && game.dogs.every(d => !d.location);
+  const noDogsPlaced = game.dogs.every(d => !d.location);
 
   if (ld && ld.released) {
     html += `<div class="note note-kennel">🔓 The Kennel card was drawn — ${plural(ld.released, 'dog')} released and placed.</div>`;
@@ -706,8 +718,8 @@ function render() {
   if (ld && ld.leaderMissing) {
     html += `<div class="note note-warn">⚠️ No Location Card was left for the Leader Token.</div>`;
   }
-  if (game.round === 1 && boardEmpty) {
-    html += `<div class="note note-info">Dogs and the Leader Token come into play at the end of Round 1.</div>`;
+  if (game.round === 1 && noDogsPlaced) {
+    html += `<div class="note note-info">The Dogs come into play at the end of Round 1.</div>`;
   } else if (offBoard && !(ld && ld.unplaced === offBoard)) {
     html += `<div class="note note-info">🐕 ${plural(offBoard, 'Free dog')} off the board — back in play at the next draw.</div>`;
   }
