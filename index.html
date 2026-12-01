@@ -38,6 +38,7 @@
   }
 
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
 
   body {
     font-family: 'Source Sans 3', sans-serif;
@@ -332,6 +333,7 @@
   .sheet-btn:active { transform: scale(0.98); }
   .sb-main { font-family: 'Oswald', sans-serif; font-size: 15px; letter-spacing: 1px; text-transform: uppercase; }
   .sb-sub { font-size: 12.5px; opacity: 0.8; }
+  .sb-check { background: var(--blue-dim); border-color: rgba(74,158,218,0.5); color: var(--blue); }
   .sb-kennel { background: var(--kennel-dim); border-color: rgba(176,122,216,0.5); color: var(--kennel); }
   .sb-assim { background: var(--red-dim); border-color: rgba(192,57,43,0.5); color: var(--red-text); }
 
@@ -356,7 +358,74 @@
   }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+  .round-players { font-size: 12px; color: var(--text-dim); margin-top: 2px; letter-spacing: 0.5px; }
+
+  /* Full-screen steps: new game, secret roles, contagion check */
+  .screen { text-align: center; padding: 4px 2px 12px; animation: fadeIn 0.2s ease; }
+  .ss-kicker { font-family: 'Oswald', sans-serif; font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: var(--text-dim); }
+  .ss-title { font-size: 28px; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); margin: 4px 0 10px; line-height: 1.15; }
+  .ss-title .of { color: var(--text-dim); font-size: 18px; letter-spacing: 1px; }
+  .ss-text { font-size: 15px; line-height: 1.45; margin: 0 4px 16px; }
+  .ss-small { font-size: 13px; color: var(--text-dim); line-height: 1.4; margin: 8px 6px 0; }
+  .ss-reminder {
+    font-size: 13.5px; color: var(--text-dim); line-height: 1.45;
+    margin: 14px 0 16px; padding: 10px 12px;
+    border: 1px dashed var(--border); border-radius: 10px; text-align: left;
+  }
+  .ss-done {
+    width: 100%; padding: 15px 14px;
+    background: linear-gradient(135deg, var(--accent), #c4912a);
+    color: var(--bg); border: none; border-radius: var(--radius);
+    font-family: 'Oswald', sans-serif; font-size: 16px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase;
+  }
+  .ss-done:active { transform: scale(0.97); }
+  .ss-done:disabled { opacity: 0.3; }
+  .ss-link {
+    display: block; margin: 10px auto 0; padding: 10px 14px;
+    background: none; border: none; color: var(--text-dim);
+    font-size: 13.5px; text-decoration: underline; text-underline-offset: 3px;
+  }
+  .count-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 6px 0 20px; }
+  .count-btn {
+    height: 64px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--surface);
+    font-family: 'Oswald', sans-serif; font-size: 26px; font-weight: 600;
+  }
+  .count-btn:active { transform: scale(0.95); }
+  .count-btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-glow); }
+
+  /* Press-and-hold card. Both results use the same colours and layout so the
+     screen's glow can't give anything away across the table. */
+  .secret-card {
+    position: relative;
+    height: 230px;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    touch-action: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none; user-select: none;
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .secret-card.revealed { border-color: #3d4352; }
+  .sc-cover, .sc-face {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; padding: 18px;
+    pointer-events: none;
+  }
+  .sc-face { visibility: hidden; }
+  .secret-card.revealed .sc-face { visibility: visible; }
+  .secret-card.revealed .sc-cover { visibility: hidden; }
+  .sc-icon { font-size: 54px; line-height: 1; }
+  .sc-hint { font-family: 'Oswald', sans-serif; font-size: 15px; letter-spacing: 2px; text-transform: uppercase; color: var(--text-dim); }
+  .sc-hint-sub { font-size: 13px; color: var(--text-dim); }
+  .sc-token { font-family: 'Oswald', sans-serif; font-size: 28px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--text); }
+  .sc-role { font-size: 16px; color: var(--text); line-height: 1.35; }
+
   @media (prefers-reduced-motion: reduce) {
+    .screen { animation: none; }
     .marker.pop, .confirm-overlay { animation: none; }
   }
 </style>
@@ -385,6 +454,10 @@ const TOTAL_DOGS = 4;
 const UNDO_LIMIT = 30;
 const HISTORY_LIMIT = 300;
 const KENNEL = 'Kennel';
+const DEAL_KEY = 'thingDogTracker.deal';
+const PLAYER_COUNTS = [4, 5, 6, 7, 8];
+// The Contagion Bag holds all 9 Dog Infection Tokens: 7 Healthy Dog + 2 Alien Dog
+const CONTAGION_BAG = ['healthy', 'healthy', 'healthy', 'healthy', 'healthy', 'healthy', 'healthy', 'alien', 'alien'];
 
 // The 10 Location Cards anyone can move to (the Kennel card is handled separately)
 const LOCATIONS = [
@@ -413,22 +486,30 @@ function startingLeader() {
   return LOCATIONS[Math.floor(Math.random() * LOCATIONS.length)];
 }
 
-function newGame() {
+function newGame(players = null) {
   const leader = startingLeader();
+  const history = [];
+  if (players) history.push({ r: 1, k: 'ev', t: `🎲 New game — ${players} players` });
+  history.push({ r: 1, k: 'ev', t: `👑 Leader Token starts in ${leader}` });
   return {
     round: 1,
+    players,
     // status: 'free' | 'kenneled' | 'assimilated'; location: a Location name, 'Kennel', or null (off the board)
     dogs: Array.from({ length: TOTAL_DOGS }, (_, i) => ({ id: i + 1, status: 'free', location: null })),
     leader,
     burned: [],
     lastDraw: null,   // { round, released, unplaced, leaderMissing }
-    history: [{ r: 1, k: 'ev', t: `👑 Leader Token starts in ${leader}` }]   // { r, k: 'draw'|'ev'|'undo', ... }
+    history           // { r, k: 'draw'|'ev'|'undo', ... }
   };
 }
 
 let game = newGame();
 let undoStack = [];   // [{ label, kind, snap }]
-const ui = { overlay: null, editMode: false, showAllHistory: false, popDraw: false };
+const ui = { overlay: null, editMode: false, showAllHistory: false, popDraw: false, setup: null, check: null };
+
+// Secret-role deal in progress. Kept apart from the game (and from Undo) and
+// erased as soon as the last player has looked, so the app never keeps roles.
+let deal = null;   // { players, tokens: ['healthy'|'alien', ...], current, seen } or { players, finished: true }
 
 function save() {
   try {
@@ -446,19 +527,33 @@ function isValidGame(g) {
 function load() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (!raw) return;
+    if (!raw) return false;
     const data = JSON.parse(raw);
     if (data && data.v === 2 && isValidGame(data.game)) {
       game = data.game;
       undoStack = Array.isArray(data.undo) ? data.undo.filter(u => u && typeof u.snap === 'string') : [];
-      if (game.round === 1 && !game.leader && !game.history.length && game.dogs.every(d => !d.location)) {
-        const fresh = newGame();
-        game.leader = fresh.leader;
-        game.history = fresh.history;
-        save();
-      }
+      return true;
     }
   } catch (e) { /* corrupt save: start fresh */ }
+  return false;
+}
+
+function saveDeal() {
+  try {
+    if (deal) localStorage.setItem(DEAL_KEY, JSON.stringify(deal));
+    else localStorage.removeItem(DEAL_KEY);
+  } catch (e) {}
+}
+
+function loadDeal() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DEAL_KEY) || 'null');
+    if (d && PLAYER_COUNTS.includes(d.players) &&
+        (d.finished || (Array.isArray(d.tokens) && d.tokens.length === d.players && Number.isInteger(d.current)))) {
+      deal = d;
+      deal.seen = false;   // after a reload the player simply looks again
+    }
+  } catch (e) {}
 }
 
 // Every change goes through commit() so it can be undone and is saved immediately
@@ -624,12 +719,82 @@ function toggleBurn(loc) {
   render();
 }
 
-function resetGame() {
-  commit('Reset game', 'act', () => { game = newGame(); });
+function openSetup(canCancel) {
+  ui.setup = { players: null, canCancel };
   ui.editMode = false;
-  ui.showAllHistory = false;
   render();
-  toast('New game — Undo can bring the old one back');
+  window.scrollTo(0, 0);
+}
+
+function startNewGame(players, dealInApp) {
+  if (ui.setup && ui.setup.canCancel) {
+    // Replacing a real game: Undo can bring it back
+    commit('New game', 'act', () => { game = newGame(players); });
+  } else {
+    game = newGame(players);
+    undoStack = [];
+    save();
+  }
+  ui.setup = null;
+  ui.showAllHistory = false;
+  deal = dealInApp ? newDeal(players) : null;
+  saveDeal();
+  render();
+  window.scrollTo(0, 0);
+}
+
+// Setup step 16: as many Dog Infection Tokens as players, exactly one Alien Dog
+function newDeal(players) {
+  const tokens = shuffle(['alien', ...Array(players - 1).fill('healthy')]);
+  return { players, tokens, current: 0, seen: false };
+}
+
+function dealNext() {
+  if (!deal || deal.finished || !deal.seen) return;
+  deal.current += 1;
+  deal.seen = false;
+  if (deal.current >= deal.players) deal = { players: deal.players, finished: true };   // roles erased
+  saveDeal();
+  render();
+  window.scrollTo(0, 0);
+}
+
+function restartDeal() {
+  if (!deal) return;
+  deal = newDeal(deal.players);
+  saveDeal();
+  logEvent('↻ Secret roles re-dealt');
+  save();
+  render();
+  window.scrollTo(0, 0);
+}
+
+function finishDeal() {
+  deal = null;
+  saveDeal();
+  render();
+  window.scrollTo(0, 0);
+  toast('Round 1 — good luck');
+}
+
+// Lone Character meets a Dog: draw 1 token from the Contagion Bag (it goes straight back in)
+function startCheck(loc) {
+  if (!dogAt(loc)) return;
+  const token = CONTAGION_BAG[Math.floor(Math.random() * CONTAGION_BAG.length)];
+  ui.check = { loc, token, seen: false };
+  render();
+  window.scrollTo(0, 0);
+}
+
+function finishCheck() {
+  if (!ui.check || !ui.check.seen) return;
+  const loc = ui.check.loc;
+  ui.check = null;   // the result is never stored
+  commit(`Contagion check (${loc})`, 'act', () => {
+    logEvent(`🔍 Contagion check — lone Character met the dog in ${loc}`);
+  });
+  render();
+  window.scrollTo(0, 0);
 }
 
 function requestUndo() {
@@ -656,6 +821,93 @@ function doUndo() {
    Rendering
    ============================================================ */
 function render() {
+  if (ui.setup) return renderSetup();
+  if (deal) return renderDeal();
+  if (ui.check) return renderCheck();
+  renderGame();
+}
+
+function secretCardHTML(coverHint, coverSub, icon, token, role) {
+  return `
+    <div class="secret-card" data-secret>
+      <div class="sc-cover">
+        <div class="sc-icon">🔒</div>
+        <div class="sc-hint">${coverHint}</div>
+        <div class="sc-hint-sub">${coverSub}</div>
+      </div>
+      <div class="sc-face">
+        <div class="sc-icon">${icon}</div>
+        <div class="sc-token">${token}</div>
+        <div class="sc-role">${role}</div>
+      </div>
+    </div>`;
+}
+
+function renderSetup() {
+  const st = ui.setup;
+  const n = st.players;
+  document.getElementById('main').innerHTML = `
+    <section class="screen">
+      <div class="ss-kicker">New Game</div>
+      <h2 class="ss-title">How many players?</h2>
+      <div class="count-grid">
+        ${PLAYER_COUNTS.map(c => `<button class="count-btn ${c === n ? 'on' : ''}" data-act="setup-count" data-n="${c}">${c}</button>`).join('')}
+      </div>
+      <button class="ss-done" data-act="setup-deal" ${n ? '' : 'disabled'}>🎭 Deal Secret Roles</button>
+      <p class="ss-small">Pass the phone around and each player secretly sees a Dog Infection token${n ? ` — 1 Alien Dog and ${n - 1} Healthy Dogs` : ''}.</p>
+      <button class="ss-link" data-act="setup-skip" ${n ? '' : 'disabled'}>Skip — we'll deal the tokens by hand</button>
+      ${st.canCancel ? '<button class="ss-link" data-act="setup-cancel">Cancel — back to the current game</button>' : ''}
+    </section>`;
+}
+
+function renderDeal() {
+  const main = document.getElementById('main');
+  if (deal.finished) {
+    main.innerHTML = `
+      <section class="screen">
+        <div class="ss-kicker">Secret Roles</div>
+        <h2 class="ss-title">Roles dealt</h2>
+        <p class="ss-text">All ${deal.players} players have seen their token. Hand the phone back to the Leader.</p>
+        <p class="ss-reminder">The app has already forgotten who got what. From here on, your Role Card under your Character Sheet is the only record.</p>
+        <button class="ss-done" data-act="deal-finish">Start Round 1</button>
+        <button class="ss-link" data-act="deal-restart">Restart the deal</button>
+      </section>`;
+    return;
+  }
+  const i = deal.current, n = deal.players;
+  const alien = deal.tokens[i] === 'alien';
+  const last = i === n - 1;
+  main.innerHTML = `
+    <section class="screen">
+      <div class="ss-kicker">Secret Roles</div>
+      <h2 class="ss-title">Player ${i + 1} <span class="of">of ${n}</span></h2>
+      <p class="ss-text">${i === 0 ? 'Start with the first player.' : `Pass the phone to Player ${i + 1}.`} Make sure no one else can see the screen.</p>
+      ${secretCardHTML('Press &amp; hold', 'to see your token', alien ? '👽' : '🐕',
+        alien ? 'Alien Dog' : 'Healthy Dog', alien ? 'You are the Alien.' : 'You are Human.')}
+      <p class="ss-reminder">Take the Role Card that matches your token and tuck it face down under your Character Sheet. Put the other one face down nearby.</p>
+      <button class="ss-done" data-act="deal-next" data-secret-done ${deal.seen ? '' : 'disabled'}>${last ? 'Done — back to the Leader' : `Done — pass to Player ${i + 2}`}</button>
+      <button class="ss-link" data-act="deal-restart">Restart the deal</button>
+    </section>`;
+}
+
+function renderCheck() {
+  const c = ui.check;
+  const alien = c.token === 'alien';
+  document.getElementById('main').innerHTML = `
+    <section class="screen">
+      <div class="ss-kicker">Contagion Check</div>
+      <h2 class="ss-title">Dog in the ${esc(c.loc)}</h2>
+      <p class="ss-text">Hand the phone to the Character who met the dog alone. Make sure no one else can see the screen.</p>
+      ${secretCardHTML('Press &amp; hold', 'to draw from the Contagion Bag', alien ? '👽' : '🐕',
+        alien ? 'Alien Dog' : 'Healthy Dog',
+        alien ? 'Infected — you are now an Alien.' : 'Not infected — nothing changes.')}
+      <p class="ss-reminder">Then move your Suspicion Disk 1 space. Pick up both Role Cards and tuck the one for your current Role under your Character Sheet — even if nothing changed.</p>
+      <button class="ss-done" data-act="check-done" data-secret-done ${c.seen ? '' : 'disabled'}>Done — hand the phone back</button>
+      <button class="ss-link" data-act="check-cancel" data-hide-after-seen ${c.seen ? 'hidden' : ''}>Cancel</button>
+    </section>`;
+}
+
+function renderGame() {
   const main = document.getElementById('main');
   const f = freeDogs().length, k = kenneledDogs().length, a = assimilatedDogs().length;
   const canDraw = openLocations().length > 0;
@@ -669,6 +921,7 @@ function render() {
         <div class="round-display">
           <div class="round-label">Round</div>
           <div class="round-num">${game.round}</div>
+          ${game.players ? `<div class="round-players">${game.players} players</div>` : ''}
         </div>
       </div>
       <div class="status-bar">
@@ -833,6 +1086,10 @@ function renderOverlay() {
     box = `
       <h3>Dog in the ${esc(o.loc)}</h3>
       <p>What happened to it?</p>
+      <button class="sheet-btn sb-check" data-act="check" data-loc="${esc(o.loc)}">
+        <span class="sb-main">🔍 Contagion Check</span>
+        <span class="sb-sub">One Character met it alone</span>
+      </button>
       <button class="sheet-btn sb-kennel" data-act="capture" data-loc="${esc(o.loc)}">
         <span class="sb-main">🏠 Captured → Kennel</span>
         <span class="sb-sub">Two or more Characters met it</span>
@@ -854,11 +1111,19 @@ function renderOverlay() {
       <button class="btn-cancel-wide" data-act="cancel">Cancel</button>`;
   } else if (o.type === 'reset') {
     box = `
-      <h3>Reset Game?</h3>
-      <p>Clears the dogs, burned locations, round counter and history. Undo can bring it back.</p>
+      <h3>Start a New Game?</h3>
+      <p>You'll choose the number of players next. Undo can bring the current game back.</p>
       <div class="confirm-btns">
         <button class="btn-cancel" data-act="cancel">Cancel</button>
-        <button class="btn-confirm-reset" data-act="reset-confirm">Reset</button>
+        <button class="btn-confirm-reset" data-act="reset-confirm">New Game</button>
+      </div>`;
+  } else if (o.type === 'restartDeal') {
+    box = `
+      <h3>Restart the deal?</h3>
+      <p>All tokens are reshuffled and the deal starts again with Player 1. Everyone looks again, and the history notes the restart.</p>
+      <div class="confirm-btns">
+        <button class="btn-cancel" data-act="cancel">Cancel</button>
+        <button class="btn-confirm-gold" data-act="deal-restart-confirm">Restart</button>
       </div>`;
   } else if (o.type === 'undoDraw') {
     box = `
@@ -907,7 +1172,18 @@ document.addEventListener('click', e => {
     case 'undo': requestUndo(); break;
     case 'undo-confirm': closeOverlay(); doUndo(); break;
     case 'reset': openOverlay({ type: 'reset' }); break;
-    case 'reset-confirm': closeOverlay(); resetGame(); break;
+    case 'reset-confirm': closeOverlay(); openSetup(true); break;
+    case 'setup-count': ui.setup.players = Number(el.dataset.n); render(); break;
+    case 'setup-deal': if (ui.setup.players) startNewGame(ui.setup.players, true); break;
+    case 'setup-skip': if (ui.setup.players) startNewGame(ui.setup.players, false); break;
+    case 'setup-cancel': ui.setup = null; render(); break;
+    case 'deal-next': dealNext(); break;
+    case 'deal-restart': openOverlay({ type: 'restartDeal' }); break;
+    case 'deal-restart-confirm': closeOverlay(); restartDeal(); break;
+    case 'deal-finish': finishDeal(); break;
+    case 'check': closeOverlay(); startCheck(loc); break;
+    case 'check-done': finishCheck(); break;
+    case 'check-cancel': ui.check = null; render(); break;
     case 'hist-toggle': ui.showAllHistory = !ui.showAllHistory; render(); break;
     case 'cancel': closeOverlay(); break;
   }
@@ -957,8 +1233,37 @@ document.addEventListener('touchend', onAnyTap, true);
 document.addEventListener('click', onAnyTap, true);
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) bgMusic.pause();
+  if (document.hidden) { bgMusic.pause(); hideSecrets(); }
   else startMusic();
+});
+
+/* ============================================================
+   Press-and-hold secret card: visible only while a finger is on it
+   ============================================================ */
+function markSeen() {
+  const target = deal && !deal.finished ? deal : ui.check;
+  if (!target || target.seen) return;
+  target.seen = true;
+  document.querySelectorAll('[data-secret-done]').forEach(b => { b.disabled = false; });
+  document.querySelectorAll('[data-hide-after-seen]').forEach(b => { b.hidden = true; });
+}
+
+function hideSecrets() {
+  document.querySelectorAll('[data-secret].revealed').forEach(c => c.classList.remove('revealed'));
+}
+
+document.addEventListener('pointerdown', e => {
+  const card = e.target.closest && e.target.closest('[data-secret]');
+  if (!card) return;
+  e.preventDefault();
+  card.classList.add('revealed');
+  markSeen();
+});
+document.addEventListener('pointerup', hideSecrets);
+document.addEventListener('pointercancel', hideSecrets);
+window.addEventListener('blur', hideSecrets);
+document.addEventListener('contextmenu', e => {
+  if (e.target.closest && e.target.closest('[data-secret]')) e.preventDefault();
 });
 
 // Pause the theme during a sound effect and bring it back afterwards –
@@ -997,7 +1302,12 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 /* ============================================================
    Start
    ============================================================ */
-load();
+const hadSave = load();
+loadDeal();
+// Ask for the player count on a brand-new install, or if the saved game was never started
+if (!deal && (!hadSave || (!game.players && game.round === 1 && game.dogs.every(d => !d.location)))) {
+  ui.setup = { players: null, canCancel: false };
+}
 updateMusicBtn();
 render();
 </script>
