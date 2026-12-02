@@ -1,7 +1,7 @@
 // Dog Tracker – offline cache.
 // Put this file in the same folder as index.html and the mp3s.
 // If you ever replace an mp3 or the icon, change the version below so phones fetch the new copy.
-const CACHE = 'dog-tracker-v2';
+const CACHE = 'dog-tracker-v3';
 
 const ASSETS = [
   './',
@@ -14,7 +14,15 @@ const ASSETS = [
   './itsgone.mp3',
   './smashedup.mp3',
   './radiosgone.mp3',
-  './blewgenerator.mp3'
+  './blewgenerator.mp3',
+  './firstweek.mp3',
+  './noticedog.mp3',
+  './flamethrower.mp3',
+  './cleankitchen.mp3',
+  './gottoblood.mp3',
+  './storehouse.mp3',
+  './tractor.mp3',
+  './stormhitting.mp3'
 ];
 
 self.addEventListener('install', event => {

@@ -467,15 +467,23 @@ const LOCATIONS = [
 ];
 
 const SFX = {
+  start: 'firstweek.mp3',        // Round 1 begins
+  encounter: 'noticedog.mp3',    // a lone Character meets a Dog (plays before the token is revealed)
   capture: 'putmutt.mp3',
   assimilate: 'eatdog.mp3',
   release: 'wholetdogsout.mp3'
 };
 const BURN_SFX = {
-  "Boiler Room": 'itsgone.mp3',
+  "Armory": 'flamethrower.mp3',
   "Base Helicopter": 'smashedup.mp3',
+  "Boiler Room": 'itsgone.mp3',
+  "Generator Room": 'blewgenerator.mp3',
+  "Kitchen": 'cleankitchen.mp3',
+  "Laboratory": 'gottoblood.mp3',
   "Radio Room": 'radiosgone.mp3',
-  "Generator Room": 'blewgenerator.mp3'
+  "Warehouse": 'storehouse.mp3',
+  "Shed (Snow Cat)": 'tractor.mp3',
+  "Weather Station": 'stormhitting.mp3'
 };
 
 /* ============================================================
@@ -741,6 +749,7 @@ function startNewGame(players, dealInApp) {
   saveDeal();
   render();
   window.scrollTo(0, 0);
+  if (!dealInApp) playSFX(SFX.start);
 }
 
 // Setup step 16: as many Dog Infection Tokens as players, exactly one Alien Dog
@@ -775,6 +784,7 @@ function finishDeal() {
   render();
   window.scrollTo(0, 0);
   toast('Round 1 — good luck');
+  playSFX(SFX.start);
 }
 
 // Lone Character meets a Dog: draw 1 token from the Contagion Bag (it goes straight back in)
@@ -784,6 +794,7 @@ function startCheck(loc) {
   ui.check = { loc, token, seen: false };
   render();
   window.scrollTo(0, 0);
+  playSFX(SFX.encounter);
 }
 
 function finishCheck() {
