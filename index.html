@@ -158,7 +158,8 @@
 
   /* Sections */
   .section { margin-top: 18px; }
-  .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px; }
+  .section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px; gap: 8px; }
+  .section-title { white-space: nowrap; }
   .section-title {
     font-family: 'Oswald', sans-serif;
     font-size: 11px;
@@ -177,6 +178,50 @@
     font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase;
   }
   .edit-toggle.on { background: var(--red); border-color: var(--red); color: #fff; }
+  .head-btns { display: flex; gap: 6px; margin-left: auto; }
+  .rescue-toggle {
+    padding: 6px 12px;
+    border-radius: 16px;
+    border: 1px solid rgba(74,158,218,0.45);
+    background: none;
+    color: var(--blue);
+    font-family: 'Oswald', sans-serif;
+    font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .edit-toggle { white-space: nowrap; }
+
+  /* Rescue Helicopter fuel track (S.O.S. Track) */
+  .rescue-card {
+    margin-top: 10px;
+    background: var(--surface);
+    border: 1px solid rgba(74,158,218,0.35);
+    border-radius: var(--radius);
+    padding: 10px 12px 10px;
+  }
+  .rescue-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .rescue-title { font-family: 'Oswald', sans-serif; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--blue); }
+  .rescue-sub { font-size: 12px; color: var(--text-dim); }
+  .fuel-track { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .fuel-cell {
+    height: 36px; border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Oswald', sans-serif; font-size: 12px; color: rgba(15,17,21,0.75); font-weight: 600;
+    opacity: 0.6;
+  }
+  .fuel-cell.used { opacity: 0.15; }
+  .fuel-cell.current { opacity: 1; box-shadow: 0 0 0 2px var(--text); }
+  .fuel-cell.f1 { background: #5dba5f; }
+  .fuel-cell.f2 { background: #9cc24a; }
+  .fuel-cell.f3 { background: #d4c13d; }
+  .fuel-cell.f4 { background: #e0a032; }
+  .fuel-cell.f5 { background: #e07a2c; }
+  .fuel-cell.f6 { background: #d4502a; }
+  .fuel-cell.f7 { background: #c0392b; }
+  .fuel-marker { font-size: 20px; line-height: 1; display: inline-block; }
+  .rescue-foot { font-size: 12.5px; color: var(--text-dim); margin-top: 8px; text-align: center; }
+  .rescue-foot.last { color: var(--red-text); font-weight: 600; }
+  .btn-ok-wide { width: 100%; padding: 12px; border-radius: 8px; border: none; background: var(--accent); color: var(--bg); font-family: 'Oswald', sans-serif; font-size: 14px; letter-spacing: 1px; text-transform: uppercase; }
   .edit-banner {
     background: var(--red-dim);
     border: 1px solid rgba(192,57,43,0.35);
@@ -244,6 +289,7 @@
     100% { transform: scale(1); opacity: 1; }
   }
   .marker.pop { animation: pop 0.4s ease both; }
+  .fuel-marker.pop { animation: pop 0.4s ease both; }
 
   /* History */
   .history {
@@ -426,7 +472,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .screen { animation: none; }
-    .marker.pop, .confirm-overlay { animation: none; }
+    .marker.pop, .fuel-marker.pop, .confirm-overlay { animation: none; }
   }
 </style>
 </head>
@@ -456,6 +502,7 @@ const HISTORY_LIMIT = 300;
 const KENNEL = 'Kennel';
 const DEAL_KEY = 'thingDogTracker.deal';
 const PLAYER_COUNTS = [4, 5, 6, 7, 8];
+const RESCUE_SPACES = 7;   // fuel spaces on the S.O.S. Track
 // The Contagion Bag holds all 9 Dog Infection Tokens: 7 Healthy Dog + 2 Alien Dog
 const CONTAGION_BAG = ['healthy', 'healthy', 'healthy', 'healthy', 'healthy', 'healthy', 'healthy', 'alien', 'alien'];
 
@@ -507,6 +554,7 @@ function newGame(players = null) {
     leader,
     burned: [],
     lastDraw: null,   // { round, released, unplaced, leaderMissing }
+    rescue: null,     // { status: 'called'|'left', fuel: 1–7, calledRound, leftRound }
     history           // { r, k: 'draw'|'ev'|'undo', ... }
   };
 }
@@ -663,10 +711,44 @@ function drawPositions() {
    ============================================================ */
 function doDraw() {
   let result = { released: 0 };
-  commit(`Draw for Round ${game.round + 1}`, 'draw', () => { result = drawPositions(); });
+  let rescue = null;
+  commit(`Draw for Round ${game.round + 1}`, 'draw', () => {
+    result = drawPositions();    // Phase 8 of this round
+    rescue = advanceRescue();    // Phase 2 of the next round
+  });
   ui.popDraw = true;
   render();
   if (result.released) playSFX(SFX.release);
+  if (rescue === 'left') openOverlay({ type: 'rescueLeft' });
+}
+
+function rescueActive() {
+  return !!(game.rescue && game.rescue.status === 'called');
+}
+
+// The S.O.S. was sent: the Fuel Token sits on the full-tank space
+function callRescue() {
+  if (game.rescue) return;
+  commit('Called Rescue Helicopter', 'act', () => {
+    game.rescue = { status: 'called', fuel: 1, calledRound: game.round, leftRound: null };
+    logEvent('📡 S.O.S. sent — Rescue Helicopter called (fuel on space 1)');
+  });
+  render();
+}
+
+// Each round the Fuel Token moves 1 space; if it was already on the last space, the helicopter leaves
+function advanceRescue() {
+  const r = game.rescue;
+  if (!r || r.status !== 'called') return null;
+  if (r.fuel >= RESCUE_SPACES) {
+    r.status = 'left';
+    r.leftRound = game.round;
+    logEvent('🚁 Rescue Helicopter out of fuel — it leaves without passengers');
+    return 'left';
+  }
+  r.fuel += 1;
+  logEvent(`⛽ Rescue Helicopter fuel moves to space ${r.fuel} of ${RESCUE_SPACES}`);
+  return 'moved';
 }
 
 function captureDog(loc) {
@@ -950,11 +1032,37 @@ function renderGame() {
     <button class="undo-btn" data-act="undo" ${last ? '' : 'disabled'}>↶ Undo${last ? ': ' + esc(last.label) : ''}</button>
   `;
 
+  // Rescue Helicopter fuel track – only while the helicopter is on its way or waiting
+  if (rescueActive()) {
+    const fuel = game.rescue.fuel;
+    let cells = '';
+    for (let i = 1; i <= RESCUE_SPACES; i++) {
+      const cls = i < fuel ? 'used' : (i === fuel ? 'current' : '');
+      const inner = i === fuel ? `<span class="fuel-marker${ui.popDraw ? ' pop' : ''}">🛢️</span>` : i;
+      cells += `<div class="fuel-cell f${i} ${cls}">${inner}</div>`;
+    }
+    const lastSpace = fuel >= RESCUE_SPACES;
+    html += `
+      <section class="rescue-card" aria-label="Rescue Helicopter fuel">
+        <div class="rescue-head">
+          <span class="rescue-title">🚁 Rescue Helicopter Fuel</span>
+          <span class="rescue-sub">Space ${fuel} of ${RESCUE_SPACES}</span>
+        </div>
+        <div class="fuel-track">${cells}</div>
+        <div class="rescue-foot ${lastSpace ? 'last' : ''}">${lastSpace
+          ? '⚠️ Last space — the helicopter leaves when this round ends.'
+          : `Out of fuel after Round ${game.round + RESCUE_SPACES - fuel} — it leaves when that round ends.`}</div>
+      </section>`;
+  }
+
   // Notes about the current placement
   const ld = game.lastDraw && game.lastDraw.round === game.round ? game.lastDraw : null;
   const offBoard = freeDogs().filter(d => !d.location).length;
   const noDogsPlaced = game.dogs.every(d => !d.location);
 
+  if (game.rescue && game.rescue.status === 'left' && game.rescue.leftRound === game.round) {
+    html += `<div class="note note-warn">🚁 The Rescue Helicopter has left — it ran out of fuel.</div>`;
+  }
   if (ld && ld.released) {
     html += `<div class="note note-kennel">🔓 The Kennel card was drawn — ${plural(ld.released, 'dog')} released and placed.</div>`;
   }
@@ -975,7 +1083,10 @@ function renderGame() {
     <section class="section">
       <div class="section-head">
         <div class="section-title">The Base</div>
-        <button class="edit-toggle ${ui.editMode ? 'on' : ''}" data-act="edit">${ui.editMode ? 'Done' : '🔥 Burn / Restore'}</button>
+        <div class="head-btns">
+          ${!game.rescue && !ui.editMode ? '<button class="rescue-toggle" data-act="rescue">🚁 Call Rescue</button>' : ''}
+          <button class="edit-toggle ${ui.editMode ? 'on' : ''}" data-act="edit">${ui.editMode ? 'Done' : '🔥 Burn / Restore'}</button>
+        </div>
       </div>
       ${ui.editMode ? '<div class="edit-banner">Tap a location to burn it (its card leaves the deck), or tap a burned one to restore it.</div>' : ''}
       <div class="board ${ui.editMode ? 'editing' : ''}" id="board">`;
@@ -1088,7 +1199,11 @@ function renderOverlay() {
   if (o.type === 'draw') {
     box = `
       <h3>End Round ${game.round}?</h3>
-      <p>Draw new positions for the Dogs and the Leader Token for Round ${game.round + 1}.</p>
+      <p>Draw new positions for the Dogs and the Leader Token for Round ${game.round + 1}.${rescueActive()
+        ? (game.rescue.fuel >= RESCUE_SPACES
+          ? '<br><br><strong style="color:var(--red-text)">⚠️ The Rescue Helicopter is out of fuel and will leave.</strong>'
+          : `<br><br>The Rescue Helicopter's fuel moves to space ${game.rescue.fuel + 1} of ${RESCUE_SPACES}.`)
+        : ''}</p>
       <div class="confirm-btns">
         <button class="btn-cancel" data-act="cancel">Cancel</button>
         <button class="btn-confirm-gold" data-act="draw-confirm">Draw</button>
@@ -1136,10 +1251,23 @@ function renderOverlay() {
         <button class="btn-cancel" data-act="cancel">Cancel</button>
         <button class="btn-confirm-gold" data-act="deal-restart-confirm">Restart</button>
       </div>`;
+  } else if (o.type === 'rescue') {
+    box = `
+      <h3>🚁 Call the Rescue Helicopter?</h3>
+      <p>Use this when the S.O.S. has been sent. The app tracks its fuel: the Fuel Token starts on the full-tank space and moves 1 space each time you end a round. If it's already on space ${RESCUE_SPACES} when a round ends, the helicopter leaves.</p>
+      <div class="confirm-btns">
+        <button class="btn-cancel" data-act="cancel">Cancel</button>
+        <button class="btn-confirm-gold" data-act="rescue-confirm">S.O.S. Sent</button>
+      </div>`;
+  } else if (o.type === 'rescueLeft') {
+    box = `
+      <h3>🚁 The Rescue Helicopter Leaves</h3>
+      <p>It ran out of fuel and took off without any passengers. Anyone still at the base will have to find another way out.</p>
+      <button class="btn-ok-wide" data-act="cancel">OK</button>`;
   } else if (o.type === 'undoDraw') {
     box = `
       <h3>Undo the draw for Round ${game.round}?</h3>
-      <p>Dogs and the Leader Token go back to where they were in Round ${game.round - 1}. A new draw will come out differently, and the history notes the undo.</p>
+      <p>Dogs and the Leader Token go back to where they were in Round ${game.round - 1}${game.rescue ? ', and the Rescue Helicopter fuel goes back a space' : ''}. A new draw will come out differently, and the history notes the undo.</p>
       <div class="confirm-btns">
         <button class="btn-cancel" data-act="cancel">Cancel</button>
         <button class="btn-confirm-gold" data-act="undo-confirm">Undo</button>
@@ -1179,6 +1307,8 @@ document.addEventListener('click', e => {
     case 'kennel': openOverlay({ type: 'kennel' }); break;
     case 'assim-kennel': closeOverlay(); assimilateKenneled(); break;
     case 'edit': ui.editMode = !ui.editMode; render(); break;
+    case 'rescue': openOverlay({ type: 'rescue' }); break;
+    case 'rescue-confirm': closeOverlay(); callRescue(); break;
     case 'burn': toggleBurn(loc); break;
     case 'undo': requestUndo(); break;
     case 'undo-confirm': closeOverlay(); doUndo(); break;
